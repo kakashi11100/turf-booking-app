@@ -1,0 +1,49 @@
+version: "3.9"
+
+services:
+  db:
+    image: postgres:15-alpine
+    container_name: turf_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: turf_user
+      POSTGRES_PASSWORD: change_this_password   # <-- choose a strong password
+      POSTGRES_DB: turf_db
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U turf_user -d turf_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build: ./college-turf-booking
+    container_name: turf_backend
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql+asyncpg://turf_user:change_this_password@db/turf_db
+      SECRET_KEY: another-very-secret-key-change-me
+    ports:
+      - "5000:5000"
+    depends_on:
+      db:
+        condition: service_healthy
+    command: >
+      sh -c "
+      alembic upgrade head &&
+      python seed.py &&
+      uvicorn app.main:app --host 0.0.0.0 --port 5000
+      "
+
+  frontend:
+    build: ./TurfBook_React_Frontend
+    container_name: turf_frontend
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+
+volumes:
+  postgres_data:
